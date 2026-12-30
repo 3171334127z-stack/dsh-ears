@@ -44,15 +44,21 @@ jobs:
       - name: Verify APK 16KB page alignment
         run: |
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 app/build/outputs/apk/debug/app-debug.apk
-          cp app/build/outputs/apk/debug/app-debug.apk DSH-Ears-1.0.0-arm64-debug.apk
-          sha256sum DSH-Ears-1.0.0-arm64-debug.apk | tee SHA256SUMS.txt
+          TAG="${GITHUB_REF_NAME}"
+          VER="${TAG#v}"
+          VER="${VER%-debug}"
+          if [ -z "$VER" ] || [ "$VER" = "main" ]; then VER="1.0.1"; fi
+          APK_NAME="DSH-Ears-${VER}-arm64-debug.apk"
+          echo "APK_NAME=${APK_NAME}" >> "$GITHUB_ENV"
+          cp app/build/outputs/apk/debug/app-debug.apk "$APK_NAME"
+          sha256sum "$APK_NAME" | tee SHA256SUMS.txt
 
       - name: Upload APK build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: DSH-Ears-1.0.0-arm64-debug
+          name: DSH-Ears-arm64-debug
           path: |
-            DSH-Ears-1.0.0-arm64-debug.apk
+            ${{ env.APK_NAME }}
             SHA256SUMS.txt
 
       - name: Publish GitHub Release
@@ -63,12 +69,15 @@ jobs:
           TAG="${GITHUB_REF_NAME}"
           SHA=$(awk '{print $1}' SHA256SUMS.txt)
           gh release create "$TAG" \
-            DSH-Ears-1.0.0-arm64-debug.apk \
+            "${APK_NAME}" \
             SHA256SUMS.txt \
             --title "DSH Ears ${TAG} (arm64-v8a)" \
             --notes "自动构建自 GitHub Actions（Android 14–16 / API 36，arm64-v8a，16KB 页对齐）。
 
-          - **APK**：\`DSH-Ears-1.0.0-arm64-debug.apk\`
+          - **APK**：\`${APK_NAME}\`
           - **SHA-256**：\`${SHA}\`
           - **内置组件**：\`sherpa-onnx v2.0.4\` + \`silero_vad.onnx\`
-          - **首次使用**：打开 App 后在「模型」页下载官方 ASR 模型（Zipformer Small 流式 或 SenseVoice int8）或导入本地模型目录。"
+          - **v1.0.1 启动闪退加固**：
+            - 用零依赖纯 Kotlin \`ServerSocket\`（严格绑定 \`127.0.0.1\`）替换 Ktor Server CIO \`3.2.3\`，彻底移除 \`HoconConfigLoader\` / \`kotlin-reflect\` / \`SLF4J\` / \`ManagementFactory\`；
+            - \`ModelManager\` 校验与目录扫描移至 \`Dispatchers.IO\`；
+            - 新增本地 \`CrashReporter\` 与启动 \`CoroutineExceptionHandler\`（若异常可直接弹窗复制堆栈，无需连接电脑）。"

@@ -24,7 +24,8 @@
   - 严格 `@Serializable` JSON Schema（`session_id`、`listening_status`、`language`、`latest_transcript`、`latest_timestamp`、`rolling_summary`、`notification_policy`、`conversation_context`）
   - Room 可选本地转写历史（仅文本，绝不保存原始音频）+ DataStore Preferences
 - **Local Bridge（仅绑定 `127.0.0.1`）**：
-  - 内嵌 Ktor CIO HTTP + WebSocket 服务，CSPRNG Bearer Token 恒定时间校验
+  - 零依赖纯 Kotlin `ServerSocket` 内嵌 HTTP/1.1 + RFC 6455 WebSocket 服务（彻底移除 Ktor/HOCON/kotlin-reflect/SLF4J 依赖），CSPRNG Bearer Token 恒定时间校验
+  - 内置本地 `CrashReporter`（仅落盘 `filesDir/last_crash.txt`，不上传；异常时弹窗支持复制堆栈）
   - `GET /health`（无敏感数据存活探测）
   - `GET /context`（鉴权，返回 Module C 完整 JSON）
   - `GET /transcripts?limit=50`（鉴权）

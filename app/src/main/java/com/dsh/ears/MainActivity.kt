@@ -21,7 +21,11 @@ import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -29,6 +33,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -38,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dsh.ears.asr.ModelSpec
@@ -49,6 +55,7 @@ import com.dsh.ears.ui.screens.ModelsScreen
 import com.dsh.ears.ui.screens.SettingsScreen
 import com.dsh.ears.ui.theme.DshColors
 import com.dsh.ears.ui.theme.DshEarsTheme
+import com.dsh.ears.util.CrashReporter
 
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
@@ -72,6 +79,9 @@ class MainActivity : ComponentActivity() {
 
                 var selectedTab by remember { mutableIntStateOf(0) }
                 var pendingImportSpec by remember { mutableStateOf<ModelSpec?>(null) }
+                var crashDialogText by remember {
+                    mutableStateOf(CrashReporter.readUnreadCrash(this@MainActivity))
+                }
                 val snackbarHostState = remember { SnackbarHostState() }
                 val clipboard = LocalClipboardManager.current
 
@@ -163,7 +173,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val selectedSpec = viewModel.selectedModelSpec()
-                val isModelReady = viewModel.isSelectedModelReady()
+                val isModelReady = modelStates[settings.selectedModelId] is com.dsh.ears.asr.ModelInstallState.Ready
 
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
@@ -279,6 +289,46 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     }
+                }
+
+                crashDialogText?.let { report ->
+                    AlertDialog(
+                        onDismissRequest = {
+                            CrashReporter.markRead(this@MainActivity)
+                            crashDialogText = null
+                        },
+                        containerColor = DshColors.SurfaceElevated,
+                        title = { Text("检测到上次异常堆栈", color = DshColors.Coral) },
+                        text = {
+                            Box(
+                                modifier = Modifier.verticalScroll(rememberScrollState())
+                            ) {
+                                Text(
+                                    text = report,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontFamily = FontFamily.Monospace
+                                    ),
+                                    color = DshColors.TextPrimary,
+                                )
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(
+                                onClick = {
+                                    clipboard.setText(AnnotatedString(report))
+                                    viewModel.notifyMessage("已复制崩溃日志")
+                                }
+                            ) { Text("复制日志", color = DshColors.Mint) }
+                        },
+                        dismissButton = {
+                            TextButton(
+                                onClick = {
+                                    CrashReporter.clear(this@MainActivity)
+                                    crashDialogText = null
+                                }
+                            ) { Text("清除并关闭") }
+                        },
+                    )
                 }
             }
         }

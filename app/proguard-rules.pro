@@ -15,6 +15,4 @@
 -keepclasseswithmembers class com.dsh.ears.context.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
--dontwarn org.slf4j.**
--dontwarn io.ktor.**
 -dontwarn org.apache.commons.compress.**

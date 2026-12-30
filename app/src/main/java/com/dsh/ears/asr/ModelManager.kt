@@ -36,18 +36,14 @@ sealed interface ModelInstallState {
  * Never performs background or automatic network access.
  */
 class ModelManager(private val context: Context) {
-    private val modelsRoot = File(context.filesDir, "models").apply { mkdirs() }
-    private val tempDir = File(context.cacheDir, "model_downloads").apply { mkdirs() }
+    private val modelsRoot: File by lazy { File(context.filesDir, "models").apply { mkdirs() } }
+    private val tempDir: File by lazy { File(context.cacheDir, "model_downloads").apply { mkdirs() } }
 
     private val _states = MutableStateFlow<Map<String, ModelInstallState>>(emptyMap())
     val states: StateFlow<Map<String, ModelInstallState>> = _states.asStateFlow()
 
     private val _vadReady = MutableStateFlow(false)
     val vadReady: StateFlow<Boolean> = _vadReady.asStateFlow()
-
-    init {
-        refreshAllStates()
-    }
 
     fun refreshAllStates() {
         _vadReady.value = checkBundledSileroVad()

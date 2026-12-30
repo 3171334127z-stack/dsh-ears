@@ -10,6 +10,8 @@ import com.dsh.ears.data.prefs.AppPreferences
 import com.dsh.ears.service.AudioCaptureService
 import com.dsh.ears.state.ListeningState
 import com.dsh.ears.state.ListeningStateMachine
+import com.dsh.ears.util.CrashReporter
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -18,7 +20,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class DshEarsApp : Application() {
-    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        CrashReporter.record(throwable, contextTag = "appScope coroutine")
+    }
+
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + exceptionHandler)
 
     lateinit var stateMachine: ListeningStateMachine
         private set
@@ -35,6 +41,8 @@ class DshEarsApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        CrashReporter.install(this)
+
         stateMachine = ListeningStateMachine()
         contextStore = ContextStore()
         database = DshEarsDatabase.getInstance(this)
@@ -46,27 +54,41 @@ class DshEarsApp : Application() {
             onControlAction = ::handleBridgeControl,
         )
 
+        // Move Silero VAD digest check & local model directory scanning completely off main thread
         appScope.launch {
-            val initialToken = preferences.ensureBridgeToken()
-            bridgeServer.updateToken(initialToken)
-            var lastEnabled = false
-            var lastPort = -1
-            preferences.settings
-                .map { Triple(it.bridgeEnabled, it.bridgePort, it.bridgeToken) }
-                .distinctUntilChanged()
-                .collect { (enabled, port, storedToken) ->
-                    val effectiveToken = storedToken.ifBlank { preferences.ensureBridgeToken() }
-                    bridgeServer.updateToken(effectiveToken)
-                    if (enabled != lastEnabled || (enabled && port != lastPort)) {
-                        lastEnabled = enabled
-                        lastPort = port
-                        if (enabled) {
-                            bridgeServer.start(port, effectiveToken)
-                        } else {
-                            bridgeServer.stop()
+            try {
+                modelManager.refreshAllStates()
+            } catch (t: Throwable) {
+                CrashReporter.record(t, contextTag = "ModelManager.refreshAllStates")
+            }
+        }
+
+        // Start zero-dependency 127.0.0.1 loopback bridge safely on IO dispatcher
+        appScope.launch {
+            try {
+                val initialToken = preferences.ensureBridgeToken()
+                bridgeServer.updateToken(initialToken)
+                var lastEnabled = false
+                var lastPort = -1
+                preferences.settings
+                    .map { Triple(it.bridgeEnabled, it.bridgePort, it.bridgeToken) }
+                    .distinctUntilChanged()
+                    .collect { (enabled, port, storedToken) ->
+                        val effectiveToken = storedToken.ifBlank { preferences.ensureBridgeToken() }
+                        bridgeServer.updateToken(effectiveToken)
+                        if (enabled != lastEnabled || (enabled && port != lastPort)) {
+                            lastEnabled = enabled
+                            lastPort = port
+                            if (enabled) {
+                                bridgeServer.start(port, effectiveToken)
+                            } else {
+                                bridgeServer.stop()
+                            }
                         }
                     }
-                }
+            } catch (t: Throwable) {
+                CrashReporter.record(t, contextTag = "LocalBridgeServer startup")
+            }
         }
     }
 
