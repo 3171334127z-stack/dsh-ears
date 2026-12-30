@@ -1,0 +1,17 @@
+// Optional init script for environments where repo.maven.apache.org returns HTTP 429.
+// Replaces plugin/dependency repositories for this invocation only; keeps repo settings.gradle.kts clean.
+// Usage: ./gradlew -I scripts/mirror.init.gradle ...
+settingsEvaluated { settings ->
+    settings.pluginManagement.repositories.clear()
+    settings.pluginManagement.repositories.google()
+    settings.pluginManagement.repositories.maven {
+        url = uri("https://repo.huaweicloud.com/repository/maven/")
+    }
+    settings.pluginManagement.repositories.gradlePluginPortal()
+
+    settings.dependencyResolutionManagement.repositories.clear()
+    settings.dependencyResolutionManagement.repositories.google()
+    settings.dependencyResolutionManagement.repositories.maven {
+        url = uri("https://repo.huaweicloud.com/repository/maven/")
+    }
+}

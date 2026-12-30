@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">DSH Ears</string>
+    <string name="notification_channel_name">系统音频监听服务</string>
+    <string name="notification_channel_desc">显示 DSH Ears 正在进行本地系统播放音频转写（静默无提示音）</string>
+</resources>
